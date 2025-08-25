@@ -60,7 +60,7 @@ def detect_and_identify_faces(
             
             # Pick a random actor from database for demonstration
             if sample_actors:
-                actor_name = sample_actors[i % len(sample_actors)]
+                actor_name = sample_actors[np.random.randint(0, len(sample_actors))]
                 
                 # Convert OpenCV rectangle to face_recognition format (top, right, bottom, left)
                 face_location = (y, x + w, y + h, x)
