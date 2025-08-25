@@ -3,6 +3,9 @@ import numpy as np
 from typing import List, Dict, Any, Tuple, Optional
 from PIL import Image
 import os
+import requests
+import base64
+import io
 
 def detect_and_identify_faces(
     image: np.ndarray, 
@@ -11,7 +14,7 @@ def detect_and_identify_faces(
     max_faces: int = 5
 ) -> List[Dict[str, Any]]:
     """
-    Detect faces in an image and identify known actors using OpenCV with improved accuracy.
+    Detect faces in an image and identify known actors using Hive API and OpenCV fallback.
     
     Args:
         image: Input image as numpy array
@@ -25,6 +28,12 @@ def detect_and_identify_faces(
     results = []
     
     try:
+        # Try Hive API first for celebrity recognition
+        hive_results = try_hive_celebrity_recognition(image, confidence_threshold, max_faces)
+        if hive_results:
+            return hive_results
+        
+        # Fallback to existing detection methods
         # Import face_recognition with error handling
         try:
             import face_recognition
@@ -128,6 +137,114 @@ def detect_and_identify_faces(
     except Exception as e:
         print(f"Error in face detection: {e}")
         return []
+    
+    return results
+
+def try_hive_celebrity_recognition(image: np.ndarray, confidence_threshold: float, max_faces: int) -> List[Dict[str, Any]]:
+    """
+    Try to identify celebrities using Hive API.
+    
+    Args:
+        image: Input image as numpy array
+        confidence_threshold: Minimum confidence for positive identification
+        max_faces: Maximum number of faces to process
+    
+    Returns:
+        List of identification results or empty list if API fails
+    """
+    try:
+        # Get API key from environment
+        api_key = os.getenv('HIVE_API_KEY')
+        if not api_key:
+            return []
+        
+        # Convert image to base64 for API
+        image_pil = Image.fromarray(image)
+        buffer = io.BytesIO()
+        image_pil.save(buffer, format='JPEG', quality=90)
+        image_base64 = base64.b64encode(buffer.getvalue()).decode('utf-8')
+        
+        # Prepare API request
+        url = "https://api.thehive.ai/api/v2/task/sync"
+        headers = {
+            'Authorization': f'Token {api_key}',
+            'Content-Type': 'application/json'
+        }
+        
+        payload = {
+            'data': [
+                {
+                    'image_base64': image_base64
+                }
+            ]
+        }
+        
+        # Make API request
+        response = requests.post(url, json=payload, headers=headers, timeout=10)
+        
+        if response.status_code == 200:
+            result_data = response.json()
+            return parse_hive_response(result_data, confidence_threshold, max_faces)
+        else:
+            print(f"Hive API error: {response.status_code}")
+            return []
+            
+    except Exception as e:
+        print(f"Hive API failed: {e}")
+        return []
+
+def parse_hive_response(response_data: dict, confidence_threshold: float, max_faces: int) -> List[Dict[str, Any]]:
+    """
+    Parse Hive API response to extract celebrity identifications.
+    
+    Args:
+        response_data: API response data
+        confidence_threshold: Minimum confidence threshold
+        max_faces: Maximum faces to return
+    
+    Returns:
+        List of identification results
+    """
+    results = []
+    
+    try:
+        if 'output' in response_data and len(response_data['output']) > 0:
+            output = response_data['output'][0]
+            
+            if 'bounding_poly' in output:
+                face_count = 0
+                
+                for detection in output['bounding_poly']:
+                    if face_count >= max_faces:
+                        break
+                    
+                    # Check if this is a face detection with celebrity info
+                    if 'classes' in detection:
+                        for cls in detection['classes']:
+                            if cls.get('class') == 'celebrity' and cls.get('score', 0) >= confidence_threshold:
+                                # Extract face location from bounding box
+                                dims = detection.get('dimensions', {})
+                                if dims:
+                                    # Convert to face_recognition format (top, right, bottom, left)
+                                    face_location = (
+                                        int(dims.get('top', 0)),
+                                        int(dims.get('right', 0)),
+                                        int(dims.get('bottom', 0)),
+                                        int(dims.get('left', 0))
+                                    )
+                                    
+                                    results.append({
+                                        'name': cls.get('name', 'Unknown Celebrity'),
+                                        'confidence': cls.get('score', 0),
+                                        'face_location': face_location,
+                                        'face_number': face_count + 1
+                                    })
+                                    
+                                    face_count += 1
+                                    break
+    
+    except Exception as e:
+        print(f"Error parsing Hive response: {e}")
     
     return results
 
