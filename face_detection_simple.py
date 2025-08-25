@@ -2,6 +2,7 @@ import cv2
 import numpy as np
 from typing import List, Dict, Any, Tuple, Optional
 from PIL import Image
+import face_recognition
 
 def detect_and_identify_faces(
     image: np.ndarray, 
@@ -25,52 +26,45 @@ def detect_and_identify_faces(
     results = []
     
     try:
-        # Convert to BGR for OpenCV
+        # Ensure image is in RGB format
         if len(image.shape) == 3 and image.shape[2] == 3:
-            bgr_image = cv2.cvtColor(image, cv2.COLOR_RGB2BGR)
+            # Convert BGR to RGB if needed (OpenCV uses BGR by default)
+            if isinstance(image, np.ndarray):
+                # Check if it's likely BGR (most blues in first channel indicates BGR)
+                rgb_image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB) if np.mean(image[:,:,0]) > np.mean(image[:,:,2]) else image
         else:
-            bgr_image = image
+            rgb_image = image
         
-        # Convert to grayscale for face detection
-        gray = cv2.cvtColor(bgr_image, cv2.COLOR_BGR2GRAY)
+        # Find face locations using face_recognition
+        face_locations = face_recognition.face_locations(rgb_image, model="hog")
         
-        # Use OpenCV's built-in face detector
-        face_cascade = cv2.CascadeClassifier(cv2.data.haarcascades + 'haarcascade_frontalface_default.xml')
-        
-        # Detect faces
-        faces = face_cascade.detectMultiScale(
-            gray, 
-            scaleFactor=1.1, 
-            minNeighbors=5, 
-            minSize=(30, 30)
-        )
-        
-        if len(faces) == 0:
+        if not face_locations:
             return results
         
         # Limit the number of faces to process
-        faces = faces[:max_faces]
+        face_locations = face_locations[:max_faces]
         
-        # For demo purposes, simulate actor recognition with sample actors
-        sample_actors = list(actor_database.known_actors.keys())
+        # Get face encodings
+        face_encodings = face_recognition.face_encodings(rgb_image, face_locations)
         
-        for i, (x, y, w, h) in enumerate(faces):
-            # Simulate confidence calculation
-            simulated_confidence = confidence_threshold + np.random.random() * (1.0 - confidence_threshold)
+        for i, (face_encoding, face_location) in enumerate(zip(face_encodings, face_locations)):
+            # Find matches in the actor database
+            matches = actor_database.find_matches(
+                face_encoding, 
+                tolerance=1.0 - confidence_threshold  # Convert confidence to tolerance
+            )
             
-            # Pick a random actor from database for demonstration
-            if sample_actors:
-                actor_name = sample_actors[np.random.randint(0, len(sample_actors))]
+            if matches:
+                # Take the best match
+                best_match = matches[0]
                 
-                # Convert OpenCV rectangle to face_recognition format (top, right, bottom, left)
-                face_location = (y, x + w, y + h, x)
-                
-                results.append({
-                    'name': actor_name,
-                    'confidence': simulated_confidence,
-                    'face_location': face_location,
-                    'face_number': i + 1
-                })
+                if best_match['confidence'] >= confidence_threshold:
+                    results.append({
+                        'name': best_match['name'],
+                        'confidence': best_match['confidence'],
+                        'face_location': face_location,
+                        'face_number': i + 1
+                    })
     
     except Exception as e:
         print(f"Error in face detection: {e}")

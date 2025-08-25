@@ -1,6 +1,6 @@
 import numpy as np
 from typing import Dict, List, Optional, Any
-# import face_recognition  # Temporarily disabled
+import face_recognition
 from known_actors.sample_actors import get_actor_encodings, get_actor_info
 
 class ActorDatabase:
@@ -47,8 +47,8 @@ class ActorDatabase:
         
         for actor_name, known_encoding in self.known_actors.items():
             try:
-                # Calculate face distance (lower = better match) - simplified version
-                distance = np.linalg.norm(known_encoding - face_encoding)
+                # Calculate face distance (lower = better match)
+                distance = face_recognition.face_distance([known_encoding], face_encoding)[0]
                 
                 # Convert distance to confidence score (0-1, higher = more confident)
                 confidence = max(0, 1 - distance)
