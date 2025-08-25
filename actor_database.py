@@ -1,7 +1,26 @@
 import numpy as np
 from typing import Dict, List, Optional, Any
-import face_recognition
+# import face_recognition  # Using DeepFace instead
 from known_actors.sample_actors import get_actor_encodings, get_actor_info
+
+def calculate_cosine_similarity(vec1: np.ndarray, vec2: np.ndarray) -> float:
+    """Calculate cosine similarity between two vectors."""
+    try:
+        min_len = min(len(vec1), len(vec2))
+        vec1 = vec1[:min_len]
+        vec2 = vec2[:min_len]
+        
+        dot_product = np.dot(vec1, vec2)
+        norm1 = np.linalg.norm(vec1)
+        norm2 = np.linalg.norm(vec2)
+        
+        if norm1 == 0 or norm2 == 0:
+            return 0.0
+        
+        similarity = dot_product / (norm1 * norm2)
+        return (similarity + 1) / 2  # Normalize to 0-1 range
+    except:
+        return 0.0
 
 class ActorDatabase:
     """
@@ -47,8 +66,8 @@ class ActorDatabase:
         
         for actor_name, known_encoding in self.known_actors.items():
             try:
-                # Calculate face distance (lower = better match)
-                distance = face_recognition.face_distance([known_encoding], face_encoding)[0]
+                # Calculate face distance (lower = better match) - using cosine similarity
+                distance = 1.0 - calculate_cosine_similarity(known_encoding, face_encoding)
                 
                 # Convert distance to confidence score (0-1, higher = more confident)
                 confidence = max(0, 1 - distance)
