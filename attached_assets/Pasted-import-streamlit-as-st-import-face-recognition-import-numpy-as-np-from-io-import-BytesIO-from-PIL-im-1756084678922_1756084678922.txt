@@ -1,0 +1,55 @@
+import streamlit as st
+import face_recognition
+import numpy as np
+from io import BytesIO
+from PIL import Image
+
+# This is a small, sample database.
+# In a real app, this would be a vast, external database.
+known_actors = {
+    "Tom Hanks": face_recognition.face_encodings(face_recognition.load_image_file("known_actors/tom_hanks.jpg"))[0],
+    "Emma Watson": face_recognition.face_encodings(face_recognition.load_image_file("known_actors/emma_watson.jpg"))[0],
+    "Dwayne Johnson": face_recognition.face_encodings(face_recognition.load_image_file("known_actors/dwayne_johnson.jpg"))[0]
+}
+
+def find_actor(uploaded_image):
+    """
+    Finds and identifies an actor in an uploaded image.
+    """
+    try:
+        # Load the uploaded image
+        image = face_recognition.load_image_file(uploaded_image)
+        unknown_face_encodings = face_recognition.face_encodings(image)
+
+        if not unknown_face_encodings:
+            return "No face found in the image."
+
+        # Use the first face found in the image
+        unknown_face_encoding = unknown_face_encodings[0]
+
+        for name, known_encoding in known_actors.items():
+            # Compare the uploaded face with the known faces
+            matches = face_recognition.compare_faces([known_encoding], unknown_face_encoding)
+            
+            if matches[0]:
+                return f"Actor Identified: {name}\nIMDB: https://www.imdb.com/name/{name.replace(' ', '')}"
+
+        return "Actor not found in the database."
+
+    except Exception as e:
+        return f"An error occurred: {e}"
+
+# Streamlit App Interface
+st.title("🎬 Actor Detector Prototype")
+st.subheader("Upload an image of an actor to identify them.")
+
+uploaded_file = st.file_uploader("Choose a .jpg or .png file", type=["jpg", "png"])
+
+if uploaded_file is not None:
+    st.image(uploaded_file, caption="Uploaded Image", use_column_width=True)
+    st.write("")
+    st.write("Detecting...")
+
+    # Call the facial recognition function
+    result = find_actor(uploaded_file)
+    st.write(result)
