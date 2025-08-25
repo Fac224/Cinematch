@@ -1,6 +1,10 @@
 import numpy as np
 from typing import Dict, List, Optional, Any
-# import face_recognition  # Using DeepFace instead
+try:
+    import face_recognition
+    FACE_RECOGNITION_AVAILABLE = True
+except:
+    FACE_RECOGNITION_AVAILABLE = False
 from known_actors.sample_actors import get_actor_encodings, get_actor_info
 
 def calculate_cosine_similarity(vec1: np.ndarray, vec2: np.ndarray) -> float:
@@ -66,8 +70,14 @@ class ActorDatabase:
         
         for actor_name, known_encoding in self.known_actors.items():
             try:
-                # Calculate face distance (lower = better match) - using cosine similarity
-                distance = 1.0 - calculate_cosine_similarity(known_encoding, face_encoding)
+                # Calculate face distance (lower = better match)
+                if FACE_RECOGNITION_AVAILABLE:
+                    try:
+                        distance = face_recognition.face_distance([known_encoding], face_encoding)[0]
+                    except:
+                        distance = 1.0 - calculate_cosine_similarity(known_encoding, face_encoding)
+                else:
+                    distance = 1.0 - calculate_cosine_similarity(known_encoding, face_encoding)
                 
                 # Convert distance to confidence score (0-1, higher = more confident)
                 confidence = max(0, 1 - distance)

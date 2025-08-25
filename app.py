@@ -2,7 +2,7 @@ import streamlit as st
 import numpy as np
 from PIL import Image
 import io
-from face_detection_accurate import detect_and_identify_faces
+from face_detection_working import detect_and_identify_faces
 from actor_database import ActorDatabase
 from utils import format_confidence_score, generate_imdb_url
 
